@@ -50,7 +50,7 @@ export function shotState(shotNumber, seed) {
   if (shotNumber === 2) {
     // The storm-miss frame: a red splash where a wrong click landed.
     state.misses = 1;
-    state.missSplash = { side: 'left', x: 520, y: 150, at: state.clock };
+    state.missSplash = { side: 'left', x: 430, y: 140, at: state.clock };
   }
   return state;
 }
@@ -115,7 +115,7 @@ export function loupeDisplayCenter(state) {
   const dy = t.y > LAYOUT.height / 2 ? -1 : 1;
   let x = t.x + dx * 104;
   let y = t.y + dy * 74;
-  if (state.shot === 2) { x = t.x - 110; y = t.y + 30; }
+  if (state.shot === 2) { x = t.x - 150; y = t.y + 10; }
   x = Math.max(84, Math.min(LAYOUT.width - 84, x));
   y = Math.max(168, Math.min(LAYOUT.bottomBar - 84, y));
   return { x, y };
