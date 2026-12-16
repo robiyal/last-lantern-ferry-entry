@@ -8,7 +8,10 @@ export const PANEL_H = 564;
 
 export const DIFFERENCES = [
   { id: 'scarf', label: 'the child\'s red scarf', story: 'kept warm / scarf gone',
-    left: { x: 405, y: 372 }, right: { x: 405, y: 372 }, r: 44 },
+    left: { x: 405, y: 372 }, right: { x: 405, y: 372 }, r: 44,
+    // The found ring sits low on the bare neck/coat where the scarf was,
+    // never circling the child's face; the click spot stays at the scarf.
+    ring: { x: 405, y: 406 } },
   { id: 'cat', label: 'the dock cat', story: 'on the barrel / on the cabin roof',
     left: { x: 92, y: 448 }, right: { x: 472, y: 182 }, r: 46 },
   { id: 'flame', label: 'the ferryman\'s lantern flame', story: 'flame high / flame low',
