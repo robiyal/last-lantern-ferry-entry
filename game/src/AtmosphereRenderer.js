@@ -181,16 +181,55 @@ export function composeFerryBoat(ctx, phase, seed, drift, gangplank, windowLit) 
   hull.addColorStop(0.5, '#4e3122');
   hull.addColorStop(1, '#33200f');
   ctx.fillStyle = hull;
-  ctx.beginPath();
-  ctx.moveTo(372, 348);
-  ctx.lineTo(566, 348);
-  ctx.bezierCurveTo(592, 352, 598, 372, 590, 398);
-  ctx.bezierCurveTo(578, 434, 540, 452, 480, 454);
-  ctx.lineTo(404, 452);
-  ctx.bezierCurveTo(378, 430, 366, 388, 372, 348);
-  ctx.closePath();
-  ctx.fill();
+  const hullPath = new Path2D();
+  hullPath.moveTo(372, 348);
+  hullPath.lineTo(566, 348);
+  hullPath.bezierCurveTo(592, 352, 598, 372, 590, 398);
+  hullPath.bezierCurveTo(578, 434, 540, 452, 480, 454);
+  hullPath.lineTo(404, 452);
+  hullPath.bezierCurveTo(378, 430, 366, 388, 372, 348);
+  hullPath.closePath();
+  ctx.fill(hullPath);
+  ctx.save();
+  ctx.clip(hullPath);
   brushField(ctx, rng, 380, 352, 205, 92, ['#6b4630', '#54371f', '#7d5538'], 110, 0.02, 34, 0.18);
+  // Two-tone cel wash: cool stern shadow, warm lantern pool amidships.
+  const hullShade = ctx.createLinearGradient(366, 348, 598, 454);
+  hullShade.addColorStop(0, 'rgba(255,190,100,0.28)');
+  hullShade.addColorStop(0.5, 'rgba(0,0,0,0)');
+  hullShade.addColorStop(1, 'rgba(10,14,30,0.45)');
+  ctx.fillStyle = hullShade;
+  ctx.fillRect(360, 340, 245, 120);
+  // Wet bow wash: lantern-orange sheen pooling on the curved bow boards,
+  // brightest at the waterline curve and streaked along the plank seams.
+  const bowWash = ctx.createRadialGradient(566, 404, 6, 566, 404, 118);
+  bowWash.addColorStop(0, 'rgba(255,170,80,0.42)');
+  bowWash.addColorStop(0.55, 'rgba(232,124,52,0.20)');
+  bowWash.addColorStop(1, 'rgba(232,124,52,0)');
+  ctx.fillStyle = bowWash;
+  ctx.beginPath();
+  ctx.ellipse(548, 404, 92, 52, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineCap = 'round';
+  for (const [sy, sx, len, a] of [[386, 492, 84, 0.34], [404, 478, 102, 0.4], [422, 492, 82, 0.3], [438, 516, 56, 0.24]]) {
+    ctx.strokeStyle = 'rgba(255,196,110,' + a + ')';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(sx + len / 2, sy + 5, sx + len, sy - 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(20,12,6,0.9)';
+  ctx.lineWidth = 5;
+  ctx.stroke(hullPath);
+  ctx.translate(1.2, 1);
+  ctx.strokeStyle = 'rgba(20,12,6,0.35)';
+  ctx.lineWidth = 2.8;
+  ctx.stroke(hullPath);
+  ctx.restore();
   ctx.strokeStyle = 'rgba(30,18,8,0.55)';
   ctx.lineWidth = 2;
   for (const y of [378, 404, 428]) {
@@ -212,8 +251,24 @@ export function composeFerryBoat(ctx, phase, seed, drift, gangplank, windowLit) 
   cabin.addColorStop(0, '#7a4f34');
   cabin.addColorStop(1, '#503222');
   ctx.fillStyle = cabin;
-  ctx.fillRect(448, 240, 128, 110);
+  const cabinPath = new Path2D();
+  cabinPath.rect(448, 240, 128, 110);
+  ctx.fill(cabinPath);
+  ctx.save();
+  ctx.clip(cabinPath);
   brushField(ctx, rng, 450, 244, 124, 102, ['#7a4f34', '#5f3c26', '#8a5f3e'], 80, Math.PI / 2, 26, 0.16);
+  const cabinShade = ctx.createLinearGradient(448, 240, 576, 350);
+  cabinShade.addColorStop(0, 'rgba(255,190,100,0.22)');
+  cabinShade.addColorStop(0.55, 'rgba(0,0,0,0)');
+  cabinShade.addColorStop(1, 'rgba(10,14,30,0.4)');
+  ctx.fillStyle = cabinShade;
+  ctx.fillRect(448, 240, 128, 110);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = 'rgba(20,12,6,0.85)';
+  ctx.lineWidth = 4.5;
+  ctx.stroke(cabinPath);
+  ctx.restore();
   ctx.fillStyle = '#3c2a3a';
   ctx.beginPath();
   ctx.moveTo(436, 244);
@@ -326,6 +381,77 @@ export function composeDock(ctx, phase, seed) {
     ctx.lineTo(600, y - 8);
     ctx.stroke();
   }
+  // Wet-deck lantern reflection, station-floor style: a long warm smear
+  // running from under the great lantern toward the viewer, broken into
+  // horizontal streaks by the plank seams, plus a broad soft pool.
+  ctx.save();
+  const poolGrad = ctx.createRadialGradient(300, 512, 8, 300, 512, 190);
+  poolGrad.addColorStop(0, 'rgba(255,196,100,0.5)');
+  poolGrad.addColorStop(0.55, 'rgba(232,140,60,0.22)');
+  poolGrad.addColorStop(1, 'rgba(232,140,60,0)');
+  ctx.fillStyle = poolGrad;
+  ctx.beginPath();
+  ctx.ellipse(300, 518, 205, 46, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const streakRng = seededRng(seed + 97);
+  for (let i = 0; i < 46; i++) {
+    const t = i / 45;
+    const y = 472 + t * 88;
+    const spread = 26 + t * 120;
+    const w = 14 + streakRng() * (30 + t * 70);
+    const x = 300 + (streakRng() - 0.5) * spread;
+    ctx.globalAlpha = 0.5 * (1 - t * 0.55) * (0.5 + streakRng() * 0.5);
+    ctx.fillStyle = streakRng() > 0.35 ? '#ffc44d' : '#ffe0a0';
+    ctx.fillRect(x - w / 2, y, w, 2.6);
+  }
+  ctx.globalAlpha = 1;
+  // Thin warm kiss along the wet plank edges nearest the lantern pool:
+  // broken highlights on the two cross seams and the centre board joins,
+  // brightest under the lantern and dying toward the panel edges.
+  ctx.lineCap = 'round';
+  for (const seamY of [500, 532]) {
+    for (let seg = 0; seg < 9; seg++) {
+      const sx = 96 + seg * 52 + (streakRng() - 0.5) * 14;
+      const near = 1 - Math.min(1, Math.abs(sx + 20 - 300) / 260);
+      ctx.strokeStyle = 'rgba(255,206,120,' + (0.10 + near * 0.30).toFixed(3) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sx, seamY - (sx - 300) * 0.012);
+      ctx.lineTo(sx + 26 + streakRng() * 18, seamY - (sx + 34 - 300) * 0.012);
+      ctx.stroke();
+    }
+  }
+  for (const joinX of [214, 300, 386]) {
+    ctx.strokeStyle = 'rgba(255,196,100,0.30)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(joinX + 12, 474);
+    ctx.lineTo(joinX - 6, 556);
+    ctx.stroke();
+  }
+  // Second warm pool where the child stands: the lantern light reaches
+  // past the ferryman and spreads on the wet boards under the small
+  // boots, streaked toward the viewer like the station floor.
+  const childPool = ctx.createRadialGradient(408, 540, 6, 408, 540, 132);
+  childPool.addColorStop(0, 'rgba(255,186,92,0.46)');
+  childPool.addColorStop(0.55, 'rgba(232,132,56,0.20)');
+  childPool.addColorStop(1, 'rgba(232,132,56,0)');
+  ctx.fillStyle = childPool;
+  ctx.beginPath();
+  ctx.ellipse(408, 542, 138, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const y = 508 + t * 52;
+    const spread = 30 + t * 110;
+    const w = 12 + streakRng() * (24 + t * 52);
+    const x = 408 + (streakRng() - 0.5) * spread;
+    ctx.globalAlpha = 0.44 * (1 - t * 0.5) * (0.5 + streakRng() * 0.5);
+    ctx.fillStyle = streakRng() > 0.35 ? '#ffb84d' : '#ffe0a0';
+    ctx.fillRect(x - w / 2, y, w, 2.4);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
   // Puddle catching the lantern pool.
   ctx.save();
   ctx.globalAlpha = 0.5;
