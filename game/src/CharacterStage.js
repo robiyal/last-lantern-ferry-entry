@@ -6,6 +6,42 @@
 import { brushField, glowAt } from './AtmosphereRenderer.js';
 import { seededRng } from './RainAndReflectionSim.js';
 
+// Broken-ink outline: a Path2D silhouette stroked twice -- a soft dark pass
+// then a thinner offset pass -- so forms read as inked, not vector-flat.
+export function inkOutline(ctx, path, color, width) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = color || 'rgba(18,12,24,0.85)';
+  ctx.lineWidth = width || 4.5;
+  ctx.stroke(path);
+  ctx.translate(1.2, 1);
+  ctx.strokeStyle = 'rgba(18,12,24,0.35)';
+  ctx.lineWidth = (width || 4.5) * 0.55;
+  ctx.stroke(path);
+  ctx.restore();
+}
+
+// Two-tone cel wash inside a silhouette: cool shadow on the far side, warm
+// lantern light pooling on the near side, split by a soft diagonal.
+export function celWash(ctx, path, box, shadow, warm) {
+  ctx.save();
+  ctx.clip(path);
+  const shade = ctx.createLinearGradient(box.x, box.y, box.x + box.w, box.y + box.h);
+  shade.addColorStop(0, shadow);
+  shade.addColorStop(0.55, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  const pool = ctx.createRadialGradient(
+    box.x + box.w * 0.92, box.y + box.h * 0.18, 6,
+    box.x + box.w * 0.92, box.y + box.h * 0.18, box.w * 1.05,
+  );
+  pool.addColorStop(0, warm);
+  pool.addColorStop(1, 'rgba(255,190,90,0)');
+  ctx.fillStyle = pool;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.restore();
+}
+
 function rimArc(ctx, x, y, rx, ry, from, to, color, width) {
   ctx.save();
   ctx.strokeStyle = color;
@@ -21,39 +57,31 @@ export function stageFerryman(ctx, seed, options) {
   const { hatOnHead, flameHigh, phase } = options;
   const rng = seededRng(seed + 101);
   // Coat: a broad asymmetric bell, underpainted dark then dabbed teal.
-  const coatPath = () => {
-    ctx.beginPath();
-    ctx.moveTo(128, 252);
-    ctx.bezierCurveTo(104, 330, 96, 440, 104, 528);
-    ctx.bezierCurveTo(150, 544, 214, 544, 252, 526);
-    ctx.bezierCurveTo(258, 430, 250, 330, 228, 256);
-    ctx.bezierCurveTo(198, 232, 156, 232, 128, 252);
-    ctx.closePath();
-  };
+  const coatPath = new Path2D();
+  coatPath.moveTo(128, 252);
+  coatPath.bezierCurveTo(104, 330, 96, 440, 104, 528);
+  coatPath.bezierCurveTo(150, 544, 214, 544, 252, 526);
+  coatPath.bezierCurveTo(258, 430, 250, 330, 228, 256);
+  coatPath.bezierCurveTo(198, 232, 156, 232, 128, 252);
+  coatPath.closePath();
   ctx.save();
   ctx.translate(5, 6);
   ctx.fillStyle = 'rgba(8,10,22,0.55)';
-  coatPath();
-  ctx.fill();
+  ctx.fill(coatPath);
   ctx.restore();
   const coat = ctx.createLinearGradient(100, 240, 260, 540);
   coat.addColorStop(0, '#2f5a5e');
   coat.addColorStop(0.55, '#274b4f');
   coat.addColorStop(1, '#173236');
   ctx.fillStyle = coat;
-  coatPath();
-  ctx.fill();
+  ctx.fill(coatPath);
   ctx.save();
-  coatPath();
-  ctx.clip();
+  ctx.clip(coatPath);
   brushField(ctx, rng, 96, 240, 168, 300, ['#2f5a5e', '#1f4045', '#3a6a6a'], 150, Math.PI / 2.15, 30, 0.2);
-  // Warm light pooling on the lantern side of the coat.
-  const pool = ctx.createRadialGradient(300, 230, 10, 300, 230, 260);
-  pool.addColorStop(0, 'rgba(255,190,90,0.5)');
-  pool.addColorStop(1, 'rgba(255,190,90,0)');
-  ctx.fillStyle = pool;
-  ctx.fillRect(90, 220, 180, 330);
   ctx.restore();
+  celWash(ctx, coatPath, { x: 92, y: 228, w: 172, h: 318 },
+    'rgba(10,18,34,0.42)', 'rgba(255,190,90,0.55)');
+  inkOutline(ctx, coatPath, 'rgba(10,20,22,0.9)', 5);
   // Belt and brass buttons.
   ctx.fillStyle = '#3c2716';
   ctx.fillRect(112, 408, 138, 20);
@@ -91,24 +119,81 @@ export function stageFerryman(ctx, seed, options) {
   ctx.ellipse(178, 196, 42, 48, 0, 0, Math.PI * 2);
   ctx.fill();
   brushField(ctx, rng, 140, 156, 76, 80, ['#e8b088', '#d29868'], 36, 0.4, 16, 0.18);
-  // Beard: layered grey strokes down the chest.
-  for (let i = 0; i < 46; i++) {
-    const bx = 142 + rng() * 72;
-    const by = 216 + rng() * 30;
-    ctx.strokeStyle = i % 3 ? 'rgba(216,220,228,0.85)' : 'rgba(160,168,182,0.85)';
-    ctx.lineWidth = 5 + rng() * 4;
+  // Warm lantern light on the face, stronger on the lantern side.
+  const faceGlow = ctx.createRadialGradient(214, 188, 4, 214, 188, 74);
+  faceGlow.addColorStop(0, 'rgba(255,196,110,0.55)');
+  faceGlow.addColorStop(1, 'rgba(255,196,110,0)');
+  ctx.fillStyle = faceGlow;
+  ctx.beginPath();
+  ctx.ellipse(178, 196, 42, 48, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Cast shadow across the forehead -- deep under the hat brim, a brow
+  // shadow when the hat hangs on the post -- so the face has a top plane.
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(178, 196, 42, 48, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const browShade = ctx.createLinearGradient(0, 146, 0, 196);
+  browShade.addColorStop(0, hatOnHead ? 'rgba(58,32,20,0.55)' : 'rgba(58,32,20,0.30)');
+  browShade.addColorStop(1, 'rgba(58,32,20,0)');
+  ctx.fillStyle = browShade;
+  ctx.fillRect(132, 144, 92, 56);
+  // Cool cheek plane opposite the lantern, warm plane toward it.
+  const cheek = ctx.createLinearGradient(136, 0, 220, 0);
+  cheek.addColorStop(0, 'rgba(70,52,78,0.28)');
+  cheek.addColorStop(0.55, 'rgba(70,52,78,0)');
+  cheek.addColorStop(1, 'rgba(255,190,100,0.22)');
+  ctx.fillStyle = cheek;
+  ctx.fillRect(132, 144, 92, 104);
+  ctx.restore();
+  // Jaw and temple outline: an ink arc down both sides of the face, left
+  // open where the beard takes over, so head and beard stay two forms.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(74,40,24,0.75)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.ellipse(178, 196, 42, 48, 0, Math.PI * 0.62, Math.PI * 1.42);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(178, 196, 42, 48, 0, -Math.PI * 0.42, Math.PI * 0.30);
+  ctx.stroke();
+  ctx.restore();
+  // Beard: a solid tapered mass first, then combed strokes inside it, so it
+  // reads as one groomed shape instead of loose scribble.
+  const beardPath = new Path2D();
+  beardPath.moveTo(140, 214);
+  beardPath.bezierCurveTo(136, 280, 150, 340, 178, 368);
+  beardPath.bezierCurveTo(206, 340, 220, 280, 216, 214);
+  beardPath.bezierCurveTo(196, 236, 160, 236, 140, 214);
+  beardPath.closePath();
+  ctx.fillStyle = '#c2c8d4';
+  ctx.fill(beardPath);
+  ctx.save();
+  ctx.clip(beardPath);
+  for (let i = 0; i < 34; i++) {
+    const bx = 144 + (i / 33) * 68 + (rng() - 0.5) * 4;
+    ctx.strokeStyle = i % 3 ? 'rgba(232,236,244,0.8)' : 'rgba(148,158,176,0.8)';
+    ctx.lineWidth = 4 + rng() * 3;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.bezierCurveTo(bx - 4, by + 44, bx + (rng() - 0.5) * 14, by + 78 + rng() * 30, bx + (178 - bx) * 0.3, by + 108 + rng() * 26);
+    ctx.moveTo(bx, 222);
+    ctx.bezierCurveTo(bx - 2, 272, bx + (178 - bx) * 0.22, 318, 178 + (bx - 178) * 0.32, 360);
     ctx.stroke();
   }
-  // Nose, brows, eyes, a smile that widens with the dawn.
-  ctx.strokeStyle = '#b87a4e';
-  ctx.lineWidth = 5;
+  celWash(ctx, beardPath, { x: 134, y: 210, w: 88, h: 162 },
+    'rgba(70,84,110,0.35)', 'rgba(255,196,110,0.4)');
+  ctx.restore();
+  inkOutline(ctx, beardPath, 'rgba(52,62,80,0.55)', 3);
+  // Nose as one thin ink line with a nostril tick, brows, eyes with a
+  // white catchlight, a smile that widens with the dawn.
+  ctx.strokeStyle = 'rgba(122,66,38,0.85)';
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(182, 196);
-  ctx.lineTo(176, 214);
+  ctx.moveTo(181, 195);
+  ctx.quadraticCurveTo(177, 206, 175, 213);
+  ctx.quadraticCurveTo(179, 217, 184, 215);
   ctx.stroke();
   ctx.strokeStyle = '#e8ecf2';
   ctx.lineWidth = 7;
@@ -123,9 +208,9 @@ export function stageFerryman(ctx, seed, options) {
     ctx.beginPath();
     ctx.arc(ex, 194, 5, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#fff6e0';
+    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(ex + 2, 192, 1.8, 0, Math.PI * 2);
+    ctx.arc(ex + 2, 192, 2.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#221812';
   }
@@ -145,9 +230,19 @@ export function stageFerryman(ctx, seed, options) {
   // Grey side hair over the ears, so the bare head still reads as the old man.
   ctx.fillStyle = '#c8ccd6';
   for (const hx of [138, 218]) {
-    ctx.beginPath();
-    ctx.ellipse(hx, 206, 10, 26, hx < 178 ? 0.15 : -0.15, 0, Math.PI * 2);
-    ctx.fill();
+    const hairPath = new Path2D();
+    hairPath.ellipse(hx, 206, 10, 26, hx < 178 ? 0.15 : -0.15, 0, Math.PI * 2);
+    ctx.fill(hairPath);
+    inkOutline(ctx, hairPath, 'rgba(52,62,80,0.6)', 2.6);
+    // Combed strands inside the side hair.
+    ctx.strokeStyle = 'rgba(120,132,152,0.8)';
+    ctx.lineWidth = 1.8;
+    for (const dx of [-4, 0, 4]) {
+      ctx.beginPath();
+      ctx.moveTo(hx + dx, 186);
+      ctx.quadraticCurveTo(hx + dx * 1.4, 206, hx + dx * 0.6, 228);
+      ctx.stroke();
+    }
   }
   rimArc(ctx, 178, 196, 42, 48, -0.9, 0.7, 'rgba(255,196,77,0.8)', 3.5);
   if (hatOnHead) stageHat(ctx, 178, 146, 1);
@@ -250,17 +345,38 @@ export function stageChild(ctx, seed, options) {
     canopy.addColorStop(0.5, '#2c5878');
     canopy.addColorStop(1, '#1e4060');
     ctx.fillStyle = canopy;
-    ctx.beginPath();
-    ctx.moveTo(318, 306);
-    ctx.bezierCurveTo(340, 244, 384, 228, 408, 228);
-    ctx.bezierCurveTo(436, 228, 480, 248, 498, 306);
+    const canopyPath = new Path2D();
+    canopyPath.moveTo(318, 306);
+    canopyPath.bezierCurveTo(340, 244, 384, 228, 408, 228);
+    canopyPath.bezierCurveTo(436, 228, 480, 248, 498, 306);
     for (let i = 0; i < 5; i++) {
       const sx = 498 - i * 36;
-      ctx.quadraticCurveTo(sx - 18, 288, sx - 36, 306);
+      canopyPath.quadraticCurveTo(sx - 18, 288, sx - 36, 306);
     }
-    ctx.closePath();
-    ctx.fill();
+    canopyPath.closePath();
+    ctx.fill(canopyPath);
+    ctx.save();
+    ctx.clip(canopyPath);
     brushField(ctx, rng, 326, 236, 164, 62, ['#3a6a8a', '#24486a', '#4a7a9a'], 60, 0.5, 26, 0.18);
+    // Sharp rib bones from the apex to every scallop point, each with a
+    // warm lantern-side twin line, so the canopy reads as built, not blob.
+    for (const rx of [318, 354, 390, 426, 462, 498]) {
+      const bend = 408 + (rx - 408) * 0.72;
+      ctx.strokeStyle = 'rgba(10,24,40,0.85)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(408, 230);
+      ctx.quadraticCurveTo(bend, 258, rx, 305);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,214,140,0.4)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(410, 231);
+      ctx.quadraticCurveTo(bend + 2, 259, rx + 2, 304);
+      ctx.stroke();
+    }
+    ctx.restore();
+    inkOutline(ctx, canopyPath, 'rgba(10,24,40,0.85)', 3.4);
     ctx.strokeStyle = 'rgba(255,214,140,0.65)';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -276,20 +392,34 @@ export function stageChild(ctx, seed, options) {
   } else {
     // Folded umbrella leaning like a walking stick by the child's hand.
     ctx.fillStyle = '#2c5878';
-    ctx.beginPath();
-    ctx.moveTo(470, 268);
-    ctx.bezierCurveTo(486, 330, 488, 404, 481, 470);
-    ctx.lineTo(461, 470);
-    ctx.bezierCurveTo(455, 400, 458, 326, 470, 268);
-    ctx.closePath();
-    ctx.fill();
+    const foldedPath = new Path2D();
+    foldedPath.moveTo(470, 268);
+    foldedPath.bezierCurveTo(486, 330, 488, 404, 481, 470);
+    foldedPath.lineTo(461, 470);
+    foldedPath.bezierCurveTo(455, 400, 458, 326, 470, 268);
+    foldedPath.closePath();
+    ctx.fill(foldedPath);
+    ctx.save();
+    ctx.clip(foldedPath);
     brushField(ctx, rng, 459, 280, 26, 180, ['#4a8ab5', '#1e4060', '#6aa8cc'], 40, Math.PI / 2, 20, 0.24);
-    ctx.strokeStyle = '#f2b558';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(470, 300);
-    ctx.lineTo(472, 440);
-    ctx.stroke();
+    // Fold seams as short diagonal ribs -- no straight vertical stripe
+    // down the middle, so the found ring stays clean inside.
+    for (const [sy, lean] of [[292, 1], [330, -1], [392, 1], [432, -1]]) {
+      ctx.strokeStyle = 'rgba(10,24,40,0.8)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(462, sy);
+      ctx.lineTo(482, sy + 16 * lean);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,214,140,0.45)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(463, sy + 3);
+      ctx.lineTo(481, sy + 3 + 15 * lean);
+      ctx.stroke();
+    }
+    ctx.restore();
+    inkOutline(ctx, foldedPath, 'rgba(10,24,40,0.85)', 3.2);
     ctx.strokeStyle = '#241408';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -298,32 +428,61 @@ export function stageChild(ctx, seed, options) {
     ctx.stroke();
   }
   // Raincoat body.
-  const bodyPath = () => {
-    ctx.beginPath();
-    ctx.moveTo(372, 392);
-    ctx.bezierCurveTo(358, 452, 356, 500, 362, 534);
-    ctx.bezierCurveTo(392, 546, 430, 546, 452, 532);
-    ctx.bezierCurveTo(456, 478, 450, 430, 438, 394);
-    ctx.bezierCurveTo(418, 376, 390, 376, 372, 392);
-    ctx.closePath();
-  };
+  const bodyPath = new Path2D();
+  bodyPath.moveTo(372, 392);
+  bodyPath.bezierCurveTo(358, 452, 356, 500, 362, 534);
+  bodyPath.bezierCurveTo(392, 546, 430, 546, 452, 532);
+  bodyPath.bezierCurveTo(456, 478, 450, 430, 438, 394);
+  bodyPath.bezierCurveTo(418, 376, 390, 376, 372, 392);
+  bodyPath.closePath();
   ctx.save();
   ctx.translate(4, 5);
   ctx.fillStyle = 'rgba(8,10,22,0.5)';
-  bodyPath();
-  ctx.fill();
+  ctx.fill(bodyPath);
   ctx.restore();
   const coat = ctx.createLinearGradient(356, 380, 456, 540);
   coat.addColorStop(0, '#e8a33a');
   coat.addColorStop(1, '#b86e22');
   ctx.fillStyle = coat;
-  bodyPath();
-  ctx.fill();
+  ctx.fill(bodyPath);
   ctx.save();
-  bodyPath();
-  ctx.clip();
+  ctx.clip(bodyPath);
   brushField(ctx, rng, 356, 380, 102, 162, ['#e8a33a', '#c97e2a', '#f2b558'], 90, Math.PI / 2.1, 24, 0.2);
   ctx.restore();
+  celWash(ctx, bodyPath, { x: 352, y: 372, w: 108, h: 176 },
+    'rgba(90,44,10,0.38)', 'rgba(255,206,120,0.5)');
+  // Fold shadow bands down the raincoat: thin cel ribbons where the cloth
+  // bends -- under each arm, one centre crease, and the hem turning under.
+  // Each band carries a warm lit twin on its lantern side.
+  ctx.save();
+  ctx.clip(bodyPath);
+  ctx.lineCap = 'round';
+  const folds = [
+    { x0: 380, x1: 372, y0: 404, y1: 530, w: 11, a: 0.34 },
+    { x0: 408, x1: 404, y0: 420, y1: 536, w: 8, a: 0.26 },
+    { x0: 434, x1: 442, y0: 402, y1: 528, w: 12, a: 0.38 },
+  ];
+  for (const f of folds) {
+    ctx.strokeStyle = 'rgba(96,46,10,' + f.a + ')';
+    ctx.lineWidth = f.w;
+    ctx.beginPath();
+    ctx.moveTo(f.x0, f.y0);
+    ctx.bezierCurveTo(f.x0 - 4, f.y0 + 44, f.x1 + 3, f.y1 - 48, f.x1, f.y1);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,222,152,0.4)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(f.x0 + f.w / 2 + 2, f.y0 + 6);
+    ctx.bezierCurveTo(f.x0 + f.w / 2 - 2, f.y0 + 50, f.x1 + f.w / 2 + 5, f.y1 - 44, f.x1 + f.w / 2 + 2, f.y1 - 4);
+    ctx.stroke();
+  }
+  const hemShade = ctx.createLinearGradient(0, 508, 0, 546);
+  hemShade.addColorStop(0, 'rgba(96,46,10,0)');
+  hemShade.addColorStop(1, 'rgba(96,46,10,0.42)');
+  ctx.fillStyle = hemShade;
+  ctx.fillRect(352, 504, 108, 44);
+  ctx.restore();
+  inkOutline(ctx, bodyPath, 'rgba(66,36,10,0.9)', 4.5);
   // Arms: one holding the umbrella shaft, the other pointing at dawn later.
   ctx.strokeStyle = '#c97e2a';
   ctx.lineWidth = 19;
@@ -353,21 +512,75 @@ export function stageChild(ctx, seed, options) {
   ctx.beginPath();
   ctx.ellipse(405, 344, 33, 37, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#3a2418';
+  // Forehead cast shadow under the hair fringe, plus a warm cheek plane
+  // toward the lantern, clipped to the face.
+  ctx.save();
   ctx.beginPath();
-  ctx.ellipse(405, 316, 35, 21, 0, Math.PI, Math.PI * 2);
-  ctx.bezierCurveTo(438, 330, 437, 348, 432, 356);
-  ctx.bezierCurveTo(428, 332, 382, 332, 378, 356);
-  ctx.bezierCurveTo(372, 346, 371, 330, 370, 316);
-  ctx.closePath();
-  ctx.fill();
-  // Face: watchful in the rain, smiling at first light.
+  ctx.ellipse(405, 344, 33, 37, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const fringeShade = ctx.createLinearGradient(0, 316, 0, 352);
+  fringeShade.addColorStop(0, 'rgba(74,40,24,0.5)');
+  fringeShade.addColorStop(1, 'rgba(74,40,24,0)');
+  ctx.fillStyle = fringeShade;
+  ctx.fillRect(368, 312, 74, 42);
+  const childCheek = ctx.createLinearGradient(372, 0, 438, 0);
+  childCheek.addColorStop(0, 'rgba(90,52,78,0.22)');
+  childCheek.addColorStop(0.55, 'rgba(90,52,78,0)');
+  childCheek.addColorStop(1, 'rgba(255,196,110,0.28)');
+  ctx.fillStyle = childCheek;
+  ctx.fillRect(368, 306, 74, 78);
+  ctx.restore();
+  // Jaw outline under the chin, inked like the rest of the cast.
+  ctx.save();
+  ctx.strokeStyle = 'rgba(84,44,26,0.8)';
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.ellipse(405, 344, 33, 37, 0, Math.PI * 0.18, Math.PI * 0.82);
+  ctx.stroke();
+  ctx.restore();
+  const hairPath = new Path2D();
+  hairPath.ellipse(405, 316, 35, 21, 0, Math.PI, Math.PI * 2);
+  hairPath.bezierCurveTo(438, 330, 437, 348, 432, 356);
+  hairPath.bezierCurveTo(428, 332, 382, 332, 378, 356);
+  hairPath.bezierCurveTo(372, 346, 371, 330, 370, 316);
+  hairPath.closePath();
+  ctx.fillStyle = '#3a2418';
+  ctx.fill(hairPath);
+  inkOutline(ctx, hairPath, 'rgba(24,12,8,0.85)', 3);
+  // Hair strands swept toward the lantern side.
+  ctx.save();
+  ctx.clip(hairPath);
+  ctx.strokeStyle = 'rgba(122,78,48,0.85)';
+  ctx.lineWidth = 2;
+  for (const hx of [384, 396, 408, 420]) {
+    ctx.beginPath();
+    ctx.moveTo(hx, 300);
+    ctx.quadraticCurveTo(hx + 6, 318, hx + 2, 334);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Face: watchful in the rain, smiling at first light. White catchlight
+  // in each eye and one thin nose line.
   ctx.fillStyle = '#221812';
   for (const ex of [392, 418]) {
     ctx.beginPath();
     ctx.arc(ex, 346, 4.2, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(ex + 1.6, 344.4, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#221812';
   }
+  ctx.strokeStyle = 'rgba(122,66,38,0.85)';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(406, 347);
+  ctx.quadraticCurveTo(403, 354, 402, 357);
+  ctx.quadraticCurveTo(405, 359, 408, 358);
+  ctx.stroke();
   ctx.strokeStyle = '#8a4a34';
   ctx.lineWidth = 3.5;
   ctx.beginPath();
@@ -383,18 +596,29 @@ export function stageChild(ctx, seed, options) {
   rimArc(ctx, 405, 344, 33, 37, -1.2, 0.2, 'rgba(255,214,140,0.7)', 3);
   // The red scarf, or its absence -- one of the ten differences.
   if (scarfOn) {
+    // Scarf painted strictly inside its own silhouette -- no red brush spill
+    // onto the yellow raincoat.
+    const scarfPath = new Path2D();
+    scarfPath.ellipse(405, 388, 34, 15, 0, 0, Math.PI * 2);
+    const tailPath = new Path2D();
+    tailPath.moveTo(376, 386);
+    tailPath.bezierCurveTo(356, 404, 348, 432, 354, 458);
+    tailPath.lineTo(382, 450);
+    tailPath.bezierCurveTo(380, 424, 382, 402, 390, 390);
+    tailPath.closePath();
     ctx.fillStyle = '#d93a2b';
-    ctx.beginPath();
-    ctx.ellipse(405, 388, 34, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(376, 386);
-    ctx.bezierCurveTo(356, 404, 348, 432, 354, 458);
-    ctx.lineTo(382, 450);
-    ctx.bezierCurveTo(380, 424, 382, 402, 390, 390);
-    ctx.closePath();
-    ctx.fill();
-    brushField(ctx, rng, 350, 368, 88, 88, ['#e84a38', '#b82a1e'], 42, 0.9, 18, 0.22);
+    ctx.fill(scarfPath);
+    ctx.fill(tailPath);
+    ctx.save();
+    ctx.clip(scarfPath);
+    brushField(ctx, rng, 368, 370, 76, 38, ['#e84a38', '#b82a1e'], 26, 0.9, 18, 0.22);
+    ctx.restore();
+    ctx.save();
+    ctx.clip(tailPath);
+    brushField(ctx, rng, 346, 384, 48, 78, ['#e84a38', '#b82a1e'], 26, 0.9, 18, 0.22);
+    ctx.restore();
+    inkOutline(ctx, scarfPath, 'rgba(90,16,10,0.8)', 3.5);
+    inkOutline(ctx, tailPath, 'rgba(90,16,10,0.8)', 3.5);
     ctx.strokeStyle = '#f2b558';
     ctx.lineWidth = 3;
     for (const fx of [358, 366, 374]) {
@@ -428,13 +652,19 @@ export function stageCat(ctx, x, y, sleeping, seed) {
   body.addColorStop(0, '#6a5a84');
   body.addColorStop(1, '#3a2f4e');
   ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.moveTo(-28, 32);
-  ctx.bezierCurveTo(-34, -6, -22, -34, 0, -38);
-  ctx.bezierCurveTo(24, -34, 34, -4, 28, 32);
-  ctx.closePath();
-  ctx.fill();
+  const catBody = new Path2D();
+  catBody.moveTo(-28, 32);
+  catBody.bezierCurveTo(-34, -6, -22, -34, 0, -38);
+  catBody.bezierCurveTo(24, -34, 34, -4, 28, 32);
+  catBody.closePath();
+  ctx.fill(catBody);
+  ctx.save();
+  ctx.clip(catBody);
   brushField(ctx, rng, -30, -36, 62, 66, ['#6a5a84', '#4a3d5c', '#7d6c9c'], 40, 1.1, 16, 0.2);
+  ctx.restore();
+  celWash(ctx, catBody, { x: -34, y: -40, w: 68, h: 74 },
+    'rgba(16,12,30,0.45)', 'rgba(255,196,110,0.42)');
+  inkOutline(ctx, catBody, 'rgba(14,10,24,0.9)', 4);
   // Cream chest so the cat reads against dark roofs and barrels alike.
   ctx.fillStyle = '#e8dcc4';
   ctx.beginPath();
@@ -598,14 +828,20 @@ export function stageBucket(ctx, seed, fishIn) {
   metal.addColorStop(0.5, '#94a8b8');
   metal.addColorStop(1, '#46545f');
   ctx.fillStyle = metal;
-  ctx.beginPath();
-  ctx.moveTo(x - 40, y - 26);
-  ctx.lineTo(x + 40, y - 26);
-  ctx.lineTo(x + 32, y + 38);
-  ctx.lineTo(x - 32, y + 38);
-  ctx.closePath();
-  ctx.fill();
+  const bucketPath = new Path2D();
+  bucketPath.moveTo(x - 40, y - 26);
+  bucketPath.lineTo(x + 40, y - 26);
+  bucketPath.lineTo(x + 32, y + 38);
+  bucketPath.lineTo(x - 32, y + 38);
+  bucketPath.closePath();
+  ctx.fill(bucketPath);
+  ctx.save();
+  ctx.clip(bucketPath);
   brushField(ctx, rng, x - 38, y - 24, 76, 58, ['#7a8c9c', '#5a6a7a', '#a8bccb'], 44, Math.PI / 2, 18, 0.18);
+  ctx.restore();
+  celWash(ctx, bucketPath, { x: x - 42, y: y - 28, w: 84, h: 68 },
+    'rgba(16,26,38,0.42)', 'rgba(255,200,120,0.45)');
+  inkOutline(ctx, bucketPath, 'rgba(18,26,36,0.9)', 4);
   ctx.fillStyle = fishIn ? '#2c4a5c' : '#1c2c3a';
   ctx.beginPath();
   ctx.ellipse(x, y - 26, 40, 9, 0, 0, Math.PI * 2);
