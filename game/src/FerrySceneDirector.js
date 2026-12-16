@@ -103,7 +103,10 @@ export function foundRingPositions(state) {
   const o = panelOrigin('right');
   return DIFFERENCES
     .filter((d) => state.found.has(d.id))
-    .map((d) => ({ id: d.id, x: o.x + d.right.x, y: o.y + d.right.y }));
+    .map((d) => {
+      const p = d.ring || d.right;
+      return { id: d.id, x: o.x + p.x, y: o.y + p.y };
+    });
 }
 
 export function loupeDisplayCenter(state) {
@@ -130,8 +133,8 @@ function rainOverlay(ctx, state, origin, time) {
   ctx.beginPath();
   ctx.rect(origin.x, origin.y, PANEL_W, PANEL_H);
   ctx.clip();
-  ctx.strokeStyle = 'rgba(190,214,248,0.5)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(190,214,248,0.22)';
+  ctx.lineWidth = 1;
   ctx.lineCap = 'round';
   const slant = -0.22;
   for (let i = 0; i < count; i++) {
@@ -186,15 +189,15 @@ function goldRings(ctx, state, time) {
     const pulse = state.lastFindId === ring.id && !state.shot
       ? 1 + Math.max(0, 0.35 - (state.clock - state.lastFindAt) * 0.3)
       : 1;
-    glowAt(ctx, ring.x, ring.y, 52 * pulse, 'rgba(255,196,77,0.85)', 0.4);
+    glowAt(ctx, ring.x, ring.y, 46 * pulse, 'rgba(255,196,77,0.85)', 0.28);
     ctx.save();
     ctx.strokeStyle = '#ffc44d';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(ring.x, ring.y, 34 * pulse, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,240,192,0.9)';
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(255,240,192,0.85)';
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(ring.x, ring.y, 40 * pulse, 0, Math.PI * 2);
     ctx.stroke();
@@ -284,13 +287,15 @@ function greatLoupe(ctx, state, buffers) {
   ctx.beginPath();
   ctx.arc(center.x, center.y, radius - 3, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,233,176,0.9)';
-  ctx.lineWidth = 3;
+  // Fine crosshair: a hairline sight, not a plus sign stamped on the lens.
+  ctx.strokeStyle = 'rgba(255,233,176,0.75)';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(center.x - 16, center.y);
-  ctx.lineTo(center.x + 16, center.y);
-  ctx.moveTo(center.x, center.y - 16);
-  ctx.lineTo(center.x, center.y + 16);
+  ctx.moveTo(center.x - 13, center.y);
+  ctx.lineTo(center.x + 13, center.y);
+  ctx.moveTo(center.x, center.y - 13);
+  ctx.lineTo(center.x, center.y + 13);
   ctx.stroke();
   ctx.restore();
 }
@@ -360,24 +365,22 @@ export function composeFrame(ctx, state, time) {
   ctx.fillRect(0, 0, LAYOUT.width, LAYOUT.height);
   for (const side of ['left', 'right']) {
     const o = panelOrigin(side);
+    // Hard clip per panel: nothing -- lantern glow, string ends, loupe
+    // source -- may bleed across the center divider.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(o.x, o.y, PANEL_W, PANEL_H);
+    ctx.clip();
     ctx.drawImage(buffers[side], o.x, o.y);
+    ctx.restore();
     rainOverlay(ctx, state, o, time);
     ctx.strokeStyle = '#c98a4a';
     ctx.lineWidth = 4;
     ctx.strokeRect(o.x - 2, o.y - 2, PANEL_W + 4, PANEL_H + 4);
   }
-  // Center divider with a hanging lantern mark.
+  // Clean center divider: plain dark bar, no lantern mark to read as a leak.
   ctx.fillStyle = '#171233';
   ctx.fillRect(624, 88, 32, PANEL_H);
-  glowAt(ctx, 640, 120, 40, 'rgba(255,196,77,0.9)', 0.55);
-  ctx.fillStyle = '#ffc44d';
-  ctx.beginPath();
-  ctx.moveTo(630, 104);
-  ctx.lineTo(650, 104);
-  ctx.lineTo(646, 132);
-  ctx.lineTo(634, 132);
-  ctx.closePath();
-  ctx.fill();
   goldRings(ctx, state, time);
   missSplashMark(ctx, state);
   if (state.clock - state.hintPulseAt < 1.6 && !state.shot) {
