@@ -116,6 +116,7 @@ export function loupeDisplayCenter(state) {
   let x = t.x + dx * 104;
   let y = t.y + dy * 74;
   if (state.shot === 2) { x = t.x - 150; y = t.y + 10; }
+  if (state.shot === 3) { x = t.x - 170; y = t.y - 30; }
   x = Math.max(84, Math.min(LAYOUT.width - 84, x));
   y = Math.max(168, Math.min(LAYOUT.bottomBar - 84, y));
   return { x, y };
